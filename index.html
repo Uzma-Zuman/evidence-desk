@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evidence Desk | Uzma Zuman</title><meta name="description" content="Local research-paper triage: relevance, claim detection and evidence signals. AI-assisted prototype.">
+<link rel="stylesheet" href="styles.css"></head><body>
+<a class="skip" href="#main">Skip to main content</a>
+<header><p class="eyebrow">Uzma Zuman · AI/ML research tooling</p><h1>Evidence Desk</h1>
+<p class="lede">Triage papers before you trust them: relevance to your question, claims actually stated, and evidence signals present or missing.</p>
+<p class="banner"><strong>Honest scope:</strong> AI-assisted prototype, January 2027. Local mode runs in your browser. Signed-in mode saves your library to the Evidence Desk server database. Heuristics are triage aids, not peer review and not proof a claim is true. Sample records are synthetic and labelled.</p></header>
+<main id="main">
+<section class="panel" aria-labelledby="account"><h2 id="account">Account and server library</h2>
+<p class="hint">Create an account to persist papers, screening decisions and exports in the server SQLite database. Without an account, the library stays in this browser.</p>
+<label>Email <input id="email" type="email" autocomplete="email"></label>
+<label>Password <input id="password" type="password" autocomplete="current-password"></label>
+<div class="row"><button id="register">Create account</button><button id="login" class="ghost">Log in</button><button id="sync" class="ghost">Save library to server</button><button id="loadServer" class="ghost">Load server library</button><button id="logout" class="ghost">Log out</button></div>
+<p id="accountStatus" role="status" aria-live="polite"></p></section>
+<section class="panel" aria-labelledby="q"><h2 id="q">1. Your research question</h2>
+<label>Question / keywords <input id="query" value="uncertainty aware plant disease detection mobile" autocomplete="off"></label>
+<div class="row"><button id="rank">Rank papers</button><button id="samples" class="ghost">Load synthetic samples</button>
+<button id="exportMd" class="ghost">Export Markdown</button><button id="exportJson" class="ghost">Export JSON</button><button id="exportCsv" class="ghost">Export screening log (CSV)</button><button id="merge" class="ghost">Merge DOI/title duplicates</button></div>
+<p id="status" role="status" aria-live="polite"></p></section>
+<section class="panel" aria-labelledby="add"><h2 id="add">2. Add a paper you have read</h2>
+<label>Title <input id="title" placeholder="Exact paper title"></label>
+<label>Abstract (paste only text you may use) <textarea id="abstract" rows="5" placeholder="Paste abstract..."></textarea></label>
+<label>Source label <input id="source" placeholder="e.g. arXiv, journal name, course reading"></label>
+<div class="row"><button id="addBtn">Add to library</button><label class="file">Import CSV/JSON/BibTeX/RIS <input id="file" type="file" accept=".csv,.json,.txt,.bib,.ris"></label>
+<button id="clear" class="ghost">Clear library</button></div>
+<p class="hint">CSV needs <code>title,abstract</code> header. BibTeX (<code>.bib</code>) and RIS (<code>.ris</code>) exports from reference managers are auto-detected. Library persists in this browser only (localStorage).</p></section>
+<section aria-labelledby="res"><h2 id="res">3. Ranked triage and screening</h2><div id="summary" class="panel" aria-live="polite"></div><div id="dupes"></div><div id="results" class="grid"></div></section>
+<section class="panel"><h2>How it works</h2><ul>
+<li><strong>Relevance:</strong> TF-IDF cosine similarity implemented from scratch in <code>engine.js</code>.</li>
+<li><strong>Claims:</strong> sentences with result language, flagged for numbers and comparators.</li>
+<li><strong>Evidence signals:</strong> sample size, split, metric, baseline, limitations, code/data availability.</li>
+<li><strong>Duplicates:</strong> near-identical pairs flagged; exact DOI/title duplicates can be merged.</li><li><strong>Screening:</strong> include/exclude/maybe decisions with reasons, a PRISMA-style flow count, optional second-reviewer decisions with Cohen kappa, and a CSV screening log.</li></ul>
+<p>Missing signal means “not stated in the abstract you pasted”, not “absent from the paper”. Always verify at the original source.</p></section>
+</main><footer>Evidence Desk · AI-assisted prototype by Uzma Zuman · No tracking, no fabricated results.</footer>
+<script type="module" src="app.js"></script></body></html>

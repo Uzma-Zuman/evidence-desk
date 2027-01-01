@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: evidence-desk-uzma
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: EVIDENCE_DB
+        value: /data/evidence-desk.db
