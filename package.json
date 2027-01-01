@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/engine.test.js tests/e2e.test.js"
+    "test": "node --test tests/engine.test.js tests/e2e.test.js tests/db.test.js"
   },
   "engines": {
     "node": ">=22"
