@@ -106,3 +106,37 @@ test("turso adapter surfaces statement errors", async () => {
   const store = createTursoDb({ url: "https://example-db.turso.io", authToken: "test-token", fetchImpl });
   await assert.rejects(store.execute("INSERT INTO users(email) VALUES(?)", ["a@example.com"]), /UNIQUE/);
 });
+
+// --- Neon Postgres HTTP adapter (mocked fetch, no network/secrets) ---
+import { createNeonDb, createDbFromEnv, toPgPlaceholders, neonEndpoint } from "../db.js";
+const NEON_CS = "postgresql://user:pass@ep-example-123-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require";
+test("neon placeholders, endpoint derivation and env precedence", () => {
+  assert.equal(toPgPlaceholders("SELECT '?' , ? , ?"), "SELECT '?' , $1 , $2");
+  assert.equal(neonEndpoint(NEON_CS), "https://api.eu-central-1.aws.neon.tech/sql");
+  assert.equal(createDbFromEnv({ DATABASE_URL: NEON_CS }, "/tmp/x.db").kind, "neon");
+  assert.equal(createDbFromEnv({ NEON_DATABASE_URL: NEON_CS, TURSO_DATABASE_URL: "libsql://x", TURSO_AUTH_TOKEN: "t" }, "/tmp/x.db").kind, "neon");
+});
+test("neon execute posts query+params, RETURNING id, int8 coercion", async () => {
+  const { calls, fetchImpl } = mockFetch(() => ({ rows: [{ id: "7" }], fields: [{ name: "id", dataTypeID: 20 }], rowCount: 1, command: "INSERT" }));
+  const store = createNeonDb({ connectionString: NEON_CS, fetchImpl });
+  const r = await store.execute("INSERT INTO users(email,pass_hash,created_at) VALUES(?,?,?)", ["a@example.com", "s:h", "2027-01-01"]);
+  assert.equal(calls[0].url, "https://api.eu-central-1.aws.neon.tech/sql");
+  assert.equal(calls[0].options.headers["Neon-Connection-String"], NEON_CS);
+  assert.match(calls[0].body.query, /VALUES\(\$1,\$2,\$3\) RETURNING id$/);
+  assert.deepEqual(calls[0].body.params, ["a@example.com", "s:h", "2027-01-01"]);
+  assert.equal(r.lastInsertRowid, 7); assert.equal(r.changes, 1);
+});
+test("neon batch sends one transaction queries payload; init uses PG schema", async () => {
+  const { calls, fetchImpl } = mockFetch((body) => ({ results: body.queries.map(() => ({ rows: [], fields: [], rowCount: 1 })) }));
+  const store = createNeonDb({ connectionString: NEON_CS, fetchImpl });
+  await store.init();
+  assert.equal(calls[0].body.queries.length, 4);
+  assert.match(calls[0].body.queries[0].query, /GENERATED ALWAYS AS IDENTITY/);
+  const out = await store.batch([{ sql: "DELETE FROM papers WHERE user_id=?", args: [1] }, { sql: "DELETE FROM papers WHERE user_id=?", args: [2] }]);
+  assert.equal(out.length, 2); assert.match(calls[1].body.queries[1].query, /\$1/);
+});
+test("neon unique violation normalised to UNIQUE for register 409 path", async () => {
+  const fetchImpl = async () => ({ ok: false, status: 400, json: async () => ({ message: 'duplicate key value violates unique constraint "users_email_key"', code: "23505" }) });
+  const store = createNeonDb({ connectionString: NEON_CS, fetchImpl });
+  await assert.rejects(store.execute("INSERT INTO users(email,pass_hash,created_at) VALUES(?,?,?)", ["a@example.com", "s:h", "t"]), /UNIQUE/);
+});
