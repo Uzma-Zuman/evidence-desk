@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="340" viewBox="0 0 960 340" role="img" aria-label="Evidence Desk architecture diagram">
+<rect width="960" height="340" fill="#0f172a"/><text x="30" y="45" fill="#5eead4" font-family="sans-serif" font-size="24" font-weight="bold">Evidence Desk architecture (diagram, not a screenshot)</text>
+<g font-family="sans-serif" font-size="16">
+<rect x="30" y="90" width="200" height="90" rx="14" fill="#1e293b" stroke="#14b8a6"/><text x="50" y="130" fill="#fff">Input</text><text x="50" y="155" fill="#cbd5e1">manual / CSV / JSON</text>
+<rect x="290" y="90" width="240" height="90" rx="14" fill="#1e293b" stroke="#14b8a6"/><text x="310" y="130" fill="#fff">engine.js (pure, tested)</text><text x="310" y="155" fill="#cbd5e1">TF-IDF · claims · signals</text>
+<rect x="590" y="90" width="200" height="90" rx="14" fill="#1e293b" stroke="#14b8a6"/><text x="610" y="130" fill="#fff">Ranked cards</text><text x="610" y="155" fill="#cbd5e1">priority + missing signals</text>
+<rect x="290" y="230" width="240" height="70" rx="14" fill="#422006" stroke="#f59e0b"/><text x="310" y="272" fill="#fff">localStorage only · no server</text>
+<rect x="590" y="230" width="200" height="70" rx="14" fill="#1e293b" stroke="#14b8a6"/><text x="610" y="272" fill="#fff">Export MD / JSON</text>
+<path d="M230 135 H290 M530 135 H590 M690 180 V230" stroke="#5eead4" stroke-width="3" fill="none"/></g></svg>
