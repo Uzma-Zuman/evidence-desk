@@ -1,0 +1,44 @@
+import test from "node:test";import assert from "node:assert/strict";
+import fs from "node:fs";import os from "node:os";import path from "node:path";
+import {createApp} from "../server.js";
+let server,base,db,dir;
+test.before(async()=>{dir=fs.mkdtempSync(path.join(os.tmpdir(),"evidence-"));
+ ({server,db}=createApp(path.join(dir,"test.db")));
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));base=`http://127.0.0.1:${server.address().port}`;});
+test.after(()=>{server.close();db.close();fs.rmSync(dir,{recursive:true,force:true});});
+const req=async(p,method="GET",body,token)=>{const r=await fetch(base+p,{method,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:body?JSON.stringify(body):undefined});
+ const text=await r.text();let data;try{data=JSON.parse(text);}catch{data=text;}return{status:r.status,data};};
+test("health and UI served",async()=>{assert.equal((await req("/api/health")).data.ok,true);
+ const ui=await req("/");assert.match(ui.data,/Evidence Desk/);assert.match(ui.data,/Account and server library/);});
+test("auth validation, register, duplicate, login",async()=>{
+ assert.equal((await req("/api/auth/register","POST",{email:"bad",password:"longenough1"})).status,400);
+ assert.equal((await req("/api/auth/register","POST",{email:"uzma@example.com",password:"short"})).status,400);
+ assert.equal((await req("/api/auth/register","POST",{email:"uzma@example.com",password:"correct-horse-1"})).status,201);
+ assert.equal((await req("/api/auth/register","POST",{email:"uzma@example.com",password:"correct-horse-1"})).status,409);
+ assert.equal((await req("/api/auth/login","POST",{email:"uzma@example.com",password:"wrong-password"})).status,401);
+ const login=await req("/api/auth/login","POST",{email:"uzma@example.com",password:"correct-horse-1"});
+ assert.equal(login.status,200);globalThis.token=login.data.token;});
+test("papers require auth and validate",async()=>{assert.equal((await req("/api/papers")).status,401);
+ assert.equal((await req("/api/papers","POST",{title:""},token)).status,400);
+ assert.equal((await req("/api/papers","POST",{title:"X",decision:"bogus"},token)).status,400);});
+test("full workflow import rank screen export persist",async()=>{
+ const bib="@article{a,\n title={Uncertainty aware plant disease detection},\n author={Doe, Jane},\n year={2026},\n doi={10.1000/abc.1},\n abstract={Dataset of 1200 images with held-out test split. Accuracy 92% compared with baseline. Limitations stated. Code available.}\n}\n@article{b,\n title={Rainfall forecasting},\n abstract={Results improve over baseline by 4 percent.}\n}";
+ const imp=await req("/api/import","POST",{text:bib},token);assert.equal(imp.status,201);assert.equal(imp.data.imported,2);
+ const ranked=await req("/api/rank","POST",{query:"uncertainty plant disease"},token);
+ assert.match(ranked.data.rows[0].title,/Uncertainty/);assert.ok(ranked.data.rows[0].priority>ranked.data.rows[1].priority);
+ const id=ranked.data.rows[0].id;
+ const patched=await req("/api/papers/"+encodeURIComponent(id),"PATCH",{decision:"include",decision2:"include"},token);
+ assert.equal(patched.data.paper.decision,"include");
+ const list=await req("/api/papers","GET",null,token);assert.equal(list.data.papers.length,2);
+ const md=await req("/api/export","POST",{query:"plant",format:"markdown"},token);assert.match(md.data,/Not peer review/);
+ const csv=await req("/api/export","POST",{query:"plant",format:"csv"},token);assert.match(csv.data,/decision_reviewer2/);
+ const rows=db.prepare("SELECT COUNT(*) c FROM papers").get();assert.equal(rows.c,2);});
+test("user isolation and delete",async()=>{
+ await req("/api/auth/register","POST",{email:"other@example.com",password:"correct-horse-2"});
+ const other=(await req("/api/auth/login","POST",{email:"other@example.com",password:"correct-horse-2"})).data.token;
+ assert.equal((await req("/api/papers","GET",null,other)).data.papers.length,0);
+ const mine=(await req("/api/papers","GET",null,token)).data.papers;
+ assert.equal((await req("/api/papers/"+encodeURIComponent(mine[0].id),"DELETE",null,other)).status,404);
+ assert.equal((await req("/api/papers/"+encodeURIComponent(mine[0].id),"DELETE",null,token)).status,200);});
+test("logout revokes session",async()=>{assert.equal((await req("/api/auth/logout","POST",{},token)).status,200);
+ assert.equal((await req("/api/papers","GET",null,token)).status,401);});
