@@ -196,9 +196,94 @@ export function createTursoDb({ url, authToken, fetchImpl = fetch }) {
   };
 }
 
-// Pick the backend from the environment. Turso wins when both variables are
-// set (serverless deployment); otherwise the local SQLite file is used.
+
+// --- Neon Postgres over HTTP (zero dependency) ---
+// Implements the documented Neon serverless HTTP protocol directly with
+// fetch: POST https://api.<host-rest>/sql, header Neon-Connection-String,
+// body {query, params} for one statement or {queries:[...]} for a
+// non-interactive transaction batch. No pg / @neondatabase/serverless needed.
+export const PG_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,email TEXT UNIQUE NOT NULL,pass_hash TEXT NOT NULL,created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires_at BIGINT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS papers(id TEXT NOT NULL,user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL,abstract TEXT NOT NULL DEFAULT '',source TEXT NOT NULL DEFAULT 'user supplied',authors TEXT NOT NULL DEFAULT '',year TEXT NOT NULL DEFAULT '',doi TEXT NOT NULL DEFAULT '',decision TEXT NOT NULL DEFAULT 'undecided',decision2 TEXT NOT NULL DEFAULT '',reason TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(user_id,id))`,
+  `CREATE INDEX IF NOT EXISTS idx_papers_user ON papers(user_id)`,
+];
+
+export function toPgPlaceholders(sql) {
+  let n = 0, out = "", quote = null;
+  for (let i = 0; i < sql.length; i++) {
+    const c = sql[i];
+    if (quote) { out += c; if (c === quote) { if (sql[i+1] === quote) { out += sql[++i]; } else quote = null; } continue; }
+    if (c === "'" || c === '"') { quote = c; out += c; continue; }
+    out += c === "?" ? "$" + (++n) : c;
+  }
+  return out;
+}
+
+export function neonEndpoint(connectionString) {
+  const u = new URL(connectionString);
+  if (!/^postgres(ql)?:$/.test(u.protocol)) throw new Error("DATABASE_URL must be a postgres:// Neon connection string");
+  const labels = u.hostname.split(".");
+  labels[0] = "api";
+  return "https://" + labels.join(".") + "/sql";
+}
+
+function decodePgResult(r) {
+  const fields = r.fields || [];
+  const rows = (r.rows || []).map(row => {
+    const o = {};
+    for (const [k, v] of Object.entries(row)) {
+      const f = fields.find(x => x.name === k);
+      // int8 (20) arrives as string to preserve precision; our ids and
+      // epoch-ms expiries fit safely in a JS number.
+      o[k] = (f && [20,21,23,700,701].includes(f.dataTypeID) && v !== null) ? Number(v) : v;
+    }
+    return o;
+  });
+  return { rows, changes: Number(r.rowCount || 0),
+    lastInsertRowid: rows[0] && rows[0].id !== undefined ? Number(rows[0].id) : null };
+}
+
+export function createNeonDb({ connectionString, fetchImpl = fetch }) {
+  if (!connectionString) throw new Error("DATABASE_URL (Neon) is required");
+  const endpoint = neonEndpoint(connectionString);
+  const prepare = ({ sql, args = [] }) => {
+    let q = sql.trim().replace(/;$/, "");
+    // Evidence Desk register relies on lastInsertRowid; Postgres needs RETURNING.
+    if (/^insert\s+into\s+users\b/i.test(q) && !/returning/i.test(q) && /\(email/i.test(q)) q += " RETURNING id";
+    return { query: toPgPlaceholders(q), params: args };
+  };
+  async function post(body) {
+    const res = await fetchImpl(endpoint, { method: "POST",
+      headers: { "Neon-Connection-String": connectionString, "Content-Type": "application/json" },
+      body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data.message || ("Neon request failed with HTTP " + res.status);
+      // Normalise unique-violation wording so existing UNIQUE checks work.
+      throw new Error(data.code === "23505" ? "UNIQUE constraint failed: " + msg : msg);
+    }
+    return data;
+  }
+  return {
+    kind: "neon", raw: null,
+    async init() { await this.batch(PG_SCHEMA.map(sql => ({ sql }))); },
+    async execute(sql, args = []) { return decodePgResult(await post(prepare({ sql, args }))); },
+    async batch(statements) {
+      if (!statements.length) return [];
+      const data = await post({ queries: statements.map(prepare) });
+      const results = data.results || data;
+      return statements.map((_, i) => decodePgResult(results[i] || {}));
+    },
+    close() {},
+  };
+}
+
+// Pick the backend: Neon DATABASE_URL / NEON_DATABASE_URL first (Vercel
+// Neon integration sets DATABASE_URL), then Turso, then local SQLite file.
 export function createDbFromEnv(env, localPath) {
+  const neonUrl = env.NEON_DATABASE_URL || env.DATABASE_URL;
+  if (neonUrl && /^postgres(ql)?:\/\//.test(neonUrl)) return createNeonDb({ connectionString: neonUrl });
   if (env.TURSO_DATABASE_URL && env.TURSO_AUTH_TOKEN) {
     return createTursoDb({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
   }

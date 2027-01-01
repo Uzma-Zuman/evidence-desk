@@ -31,3 +31,6 @@ Heuristics read only the abstract pasted. "Missing signal" means not stated ther
 
 ## Personal contribution tasks for Uzma
 See `docs/defence-and-tasks.md` and `docs/learning-tasks-v2.md`: explain TF-IDF, screen 10 real papers read, second-reviewer kappa exercise, change priority weights and justify, add a new evidence signal with a test.
+
+
+Deployment: Vercel + Neon Postgres is the preferred free remote option (see `docs/neon-vercel-deployment.md`); Turso and local SQLite remain supported fallbacks.
