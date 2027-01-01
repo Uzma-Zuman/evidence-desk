@@ -42,7 +42,7 @@ export function createApp(dbPath){
  const MIME={".html":"text/html",".css":"text/css",".js":"text/javascript",".svg":"image/svg+xml",".md":"text/markdown",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".mp4":"video/mp4"};
  const handler=async(req,res)=>{try{
   const url=new URL(req.url,"http://localhost");const p=url.pathname;
-  if(p==="/api/health"){await ensureReady();return send(res,200,{ok:true,service:"evidence-desk",database:store.kind==="turso"?"turso-sqlite":"sqlite",time:new Date().toISOString()});}
+  if(p==="/api/health"){await ensureReady();return send(res,200,{ok:true,service:"evidence-desk",database:store.kind==="neon"?"neon-postgres":store.kind==="turso"?"turso-sqlite":"sqlite",time:new Date().toISOString()});}
   if(p.startsWith("/api/"))await ensureReady();
   if(p==="/api/auth/register"&&req.method==="POST"){const b=await body(req);
    if(!validEmail(b.email))return send(res,400,{error:"Valid email required"});
@@ -93,7 +93,7 @@ export function createApp(dbPath){
    return send(res,404,{error:"Not found"});}
   // static, allowlist only
   const file=p==="/"?"/index.html":p;
-  if(!["/index.html","/styles.css","/app.js","/engine.js"].includes(file))return send(res,404,{error:"Not found"});
+  if(!["/index.html","/styles.css","/client.js","/engine.js"].includes(file))return send(res,404,{error:"Not found"});
   const full=path.join(ROOT,file);res.writeHead(200,{"Content-Type":MIME[path.extname(full)]+"; charset=utf-8","X-Content-Type-Options":"nosniff"});res.end(fs.readFileSync(full));
  }catch(e){send(res,e.code||500,{error:e.code?e.message:"Server error"});}};
  const server=http.createServer(handler);
